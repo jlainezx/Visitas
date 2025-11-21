@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Servicios Atlantida - Inspección POS</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <!-- Import Map para Gemini API -->
+    <script type="importmap">
+      {
+        "imports": {
+          "@google/generative-ai": "https://esm.run/@google/generative-ai"
+        }
+      }
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* Checkboxes personalizados */
+        .check-group input:checked + label {
+            background-color: #10b981; color: white; border-color: #10b981;
+        }
+        .check-group input[value="fail"]:checked + label {
+            background-color: #ef4444; border-color: #ef4444;
+        }
+        .check-group input[value="na"]:checked + label {
+            background-color: #9ca3af; border-color: #9ca3af;
+        }
+
+        /* Área de firma */
+        .signature-pad {
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* Animaciones */
+        @keyframes pulse-gps {
+            0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+        }
+        .gps-scanning { animation: pulse-gps 2s infinite; }
+
+        /* Efecto Sparkle para botones IA */
+        @keyframes shimmer {
+            0% { background-position: -100% 0; }
+            100% { background-position: 100% 0; }
+        }
+        .ai-btn {
+            background: linear-gradient(90deg, #4f46e5 0%, #818cf8 50%, #4f46e5 100%);
+            background-size: 200% 100%;
+            animation: shimmer 3s infinite linear;
+            color: white;
+            border: none;
+            box-shadow: 0 2px 10px rgba(99, 102, 241, 0.3);
+        }
+        .ai-btn:hover {
+            box-shadow: 0 4px 15px rgba(99, 102, 241, 0.5);
+            transform: translateY(-1px);
+        }
+
+        /* Micrófono Animación */
+        @keyframes pulse-mic {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { transform: scale(1.1); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        .mic-listening {
+            animation: pulse-mic 1.5s infinite;
+            background-color: #ef4444 !important;
+            border-color: #ef4444 !important;
+        }
+
+        /* Chatbot Styles */
+        .chat-window {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-origin: bottom right;
+        }
+        .chat-message {
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Estilos de Impresión */
+        @media print {
+            body { background-color: white; -webkit-print-color-adjust: exact; }
+            .no-print { display: none !important; }
+            .print-visible { display: block !important; }
+            .shadow-xl, .shadow-sm { box-shadow: none !important; }
+            .bg-slate-50 { background-color: #f8fafc !important; }
+            input, select, textarea { 
+                border: none !important; 
+                background: transparent !important; 
+                padding: 0 !important;
+                resize: none;
+            }
+            select { appearance: none; -webkit-appearance: none; }
+            ::placeholder { color: transparent; }
+            .page-break { page-break-before: always; }
+            .signature-pad { border: 1px solid #000 !important; height: 80px !important; }
+            #ai-checklist-container .check-group label { border: 1px solid #ccc; color: #000; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 pb-20">
+
+    <!-- Barra Superior (No se imprime) -->
+    <nav class="bg-slate-900 text-white p-4 sticky top-0 z-50 no-print shadow-lg">
+        <div class="container mx-auto flex flex-wrap justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold shadow-lg shadow-indigo-500/50 relative overflow-hidden">
+                    <i class="fas fa-robot relative z-10"></i>
+                    <div class="absolute inset-0 bg-gradient-to-tr from-indigo-600 to-purple-500 opacity-50"></div>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold leading-tight">Servicios <span class="text-indigo-400">Atlantida</span></h1>
+                    <p class="text-xs text-slate-400">Gestión Inteligente de Visitas</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <button onclick="window.print()" class="bg-white text-slate-900 hover:bg-red-50 px-4 py-2 rounded-lg font-bold transition-all flex items-center gap-2 text-sm shadow-sm border border-white group">
+                    <i class="fas fa-file-pdf text-red-500 group-hover:scale-110 transition-transform"></i> Guardar como PDF
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Barra de Acciones Rápidas IA eliminada -->
+
+    <div class="container mx-auto max-w-5xl p-4 md:p-6">
+        <form id="inspection-form" class="space-y-6">
+
+            <!-- Header del Reporte -->
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-800 uppercase tracking-tight">Informe de Visita Técnica</h2>
+                    <p class="text-slate-500 text-sm">Control de Inventario y Mantenimiento POS</p>
+                </div>
+                <div class="flex flex-col items-end">
+                    <div class="flex items-center gap-2 mb-1">
+                        <span class="text-xs font-bold text-slate-400 uppercase bg-slate-100 px-2 py-1 rounded">Folio</span>
+                        <span class="font-mono text-lg font-bold text-indigo-600">SRV-<span id="folio-num">001</span></span>
+                    </div>
+                    <div class="text-xs text-slate-400" id="current-date-display"></div>
+                </div>
+            </div>
+
+            <!-- SECCIÓN 1: DATOS DEL COMERCIO Y CONTACTO -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-slate-50 px-6 py-3 border-b border-slate-200 flex items-center gap-2">
+                    <i class="fas fa-building text-indigo-500"></i>
+                    <h3 class="font-bold text-slate-700 text-sm uppercase">Información del Comercio</h3>
+                </div>
+                <div class="p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+                    
+                    <!-- Columna 1 -->
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Código de Comercio</label>
+                            <input type="text" id="input-code" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-mono" placeholder="Ej. 123456">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Nombre Comercial</label>
+                            <input type="text" id="input-name" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-bold" placeholder="Nombre del Negocio">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Giro / Tipo de Comercio</label>
+                            <select id="business-type" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer">
+                                <option value="">Seleccionar Tipo...</option>
+                                <option value="Restaurante">Restaurante / Comida Rápida</option>
+                                <option value="Farmacia">Farmacia / Salud</option>
+                                <option value="Supermercado">Supermercado / Retail</option>
+                                <option value="Gasolinera">Gasolinera / Estación de Servicio</option>
+                                <option value="Tienda de Ropa">Boutique / Ropa</option>
+                                <option value="Otro">Otro</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Columna 2 -->
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Dirección Exacta</label>
+                            <textarea id="input-address" rows="2" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Calle, Avenida, Número..."></textarea>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Ciudad</label>
+                                <input type="text" id="input-city" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Ubicación / Ref.</label>
+                                <input type="text" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Coordenadas GPS</label>
+                            <div class="flex gap-2">
+                                <input type="text" id="gps-coords" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-xs text-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Lat, Long" readonly>
+                                <button type="button" onclick="window.getGPS(this)" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 rounded transition-colors no-print" title="Obtener Ubicación">
+                                    <i class="fas fa-map-marker-alt"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Columna 3 -->
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Código Autorización</label>
+                            <input type="text" class="w-full bg-yellow-50 border border-yellow-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-yellow-500 outline-none text-yellow-800 font-mono" placeholder="AUTH-XXXX">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Datos Facturas (Ventas Mes)</label>
+                            <div class="relative">
+                                <i class="fas fa-file-invoice-dollar absolute left-3 top-2.5 text-emerald-500 text-xs"></i>
+                                <input type="number" class="w-full bg-emerald-50 border border-emerald-200 rounded pl-8 pr-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-emerald-800" placeholder="Ej. 450">
+                                <span class="absolute right-3 top-2.5 text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Transacciones</span>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Fecha Visita</label>
+                                <input type="date" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Próx. Visita</label>
+                                <input type="date" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECCIÓN 2: INVENTARIO POS Y DATOS TÉCNICOS -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Tarjeta POS -->
+                <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-colors duration-300" id="pos-card">
+                    <div class="bg-slate-800 text-white px-6 py-3 border-b border-slate-700 flex justify-between items-center">
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-cash-register text-emerald-400"></i>
+                            <h3 class="font-bold text-sm uppercase">Inventario de POS</h3>
+                        </div>
+                        <div class="text-xs bg-slate-700 px-2 py-1 rounded text-slate-300">Datos Técnicos</div>
+                    </div>
+                    <div class="p-6">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Modelo POS</label>
+                                <input type="text" id="input-model" class="w-full border-b-2 border-slate-200 bg-transparent py-1 text-lg font-bold text-slate-700 focus:border-indigo-500 outline-none transition-colors" placeholder="Ej. Verifone V200t">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Número de Serie (S/N)</label>
+                                <input type="text" id="input-serial" class="w-full border-b-2 border-slate-200 bg-transparent py-1 text-lg font-mono text-slate-700 focus:border-indigo-500 outline-none transition-colors" placeholder="999-XXXX-XXXX">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Tipo de Conexión</label>
+                                    <select class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
+                                        <option value="">Seleccionar...</option>
+                                        <option value="gprs">GPRS (Chip)</option>
+                                        <option value="wifi">WiFi</option>
+                                        <option value="lan">Ethernet / LAN</option>
+                                        <option value="dial">Dial-Up</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Parámetros de Configuración</label>
+                                    <input type="text" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none font-mono" placeholder="IP, APN, TID...">
+                                </div>
+                            </div>
+
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Estado del Equipo</label>
+                                    <select id="input-status" onchange="window.updateStatusColor(this)" class="w-full bg-slate-50 border border-slate-200 rounded px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-indigo-500 outline-none">
+                                        <option value="bueno">Bueno / Operativo</option>
+                                        <option value="malo">Malo / Falla Técnica</option>
+                                        <option value="reemplazo">Se Reemplazó</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Entrega Rollos Térmicos</label>
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" onclick="window.adjustRolls(-1)" class="w-8 h-8 rounded bg-slate-200 hover:bg-slate-300 flex items-center justify-center text-slate-600 font-bold no-print">-</button>
+                                        <input type="number" id="rolls-count" value="0" class="w-16 text-center bg-white border border-slate-200 rounded py-1 font-bold" readonly>
+                                        <button type="button" onclick="window.adjustRolls(1)" class="w-8 h-8 rounded bg-indigo-100 hover:bg-indigo-200 flex items-center justify-center text-indigo-600 font-bold no-print">+</button>
+                                        <span class="text-xs text-slate-400 ml-2">Unidades</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Área de Foto -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+                    <div class="bg-slate-50 px-6 py-3 border-b border-slate-200 flex items-center justify-between">
+                        <h3 class="font-bold text-slate-700 text-sm uppercase"><i class="fas fa-camera text-slate-400 mr-2"></i>Evidencia POS</h3>
+                    </div>
+                    <div class="p-4 flex-1 flex flex-col items-center justify-start bg-slate-100 relative overflow-y-auto">
+                        <!-- Input File (Oculto visualmente pero funcional) -->
+                        <input type="file" id="pos-image-input" accept="image/*" class="hidden" onchange="window.previewImage(this)">
+                        
+                        <!-- Preview Container -->
+                        <div id="image-preview-container" class="w-full h-40 border-2 border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center cursor-pointer hover:bg-slate-200 transition-colors relative overflow-hidden bg-white shrink-0" onclick="document.getElementById('pos-image-input').click()">
+                            <div id="placeholder-content" class="text-center p-4">
+                                <i class="fas fa-cloud-upload-alt text-3xl text-slate-300 mb-2"></i>
+                                <p class="text-xs text-slate-500 font-medium">Clic para cargar foto del POS</p>
+                                <p class="text-[10px] text-slate-400 mt-1">JPG, PNG (Max 5MB)</p>
+                            </div>
+                            <img id="image-preview" class="hidden w-full h-full object-cover absolute inset-0" alt="Preview">
+                        </div>
+                        
+                        <!-- Botón IA para Análisis de Imagen -->
+                        <button type="button" id="btn-analyze-img" onclick="window.analyzeImageWithGemini()" class="hidden ai-btn w-full mt-3 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-2 no-print">
+                           <span>✨ Analizar Estado con IA</span>
+                        </button>
+
+                        <!-- Resultado del Análisis IA -->
+                        <div id="ai-analysis-result" class="hidden mt-3 bg-indigo-50 border border-indigo-100 rounded-lg p-3 text-xs text-indigo-900">
+                            <div class="font-bold mb-1 flex items-center gap-1"><i class="fas fa-robot text-indigo-500"></i> Diagnóstico AI:</div>
+                            <p id="ai-text-content" class="leading-relaxed opacity-80">Esperando análisis...</p>
+                        </div>
+                        
+                        <!-- Caption simulado -->
+                        <div id="image-caption" class="hidden w-full mt-2 bg-white p-2 shadow-sm border border-slate-200 rounded text-[10px] font-mono text-slate-500 text-center">
+                            IMG_POS_EVIDENCIA_<span id="img-hash"></span>.JPG
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECCIÓN 3: COMENTARIOS Y OBSERVACIONES -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 relative">
+                <div class="flex justify-between items-end mb-2">
+                    <label class="block text-xs font-bold text-slate-500 uppercase flex items-center gap-2">
+                        <i class="fas fa-comment-alt text-indigo-500"></i> Comentarios u Observaciones Técnicas
+                    </label>
+                    <button type="button" onclick="window.refineTextWithGemini()" class="text-indigo-600 hover:text-indigo-800 text-xs font-bold flex items-center gap-1 transition-colors no-print group">
+                        <i class="fas fa-magic group-hover:animate-pulse"></i> ✨ Mejorar Redacción
+                    </button>
+                </div>
+                <div class="relative">
+                    <textarea id="tech-comments" class="w-full h-24 bg-yellow-50/50 border border-slate-200 rounded p-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none resize-none transition-all" placeholder="Escribe tus notas aquí (ej: pantalla sucia, cables mal conectados)... La IA lo mejorará por ti."></textarea>
+                    <!-- Loading Overlay para Texto -->
+                    <div id="text-loading" class="hidden absolute inset-0 bg-white/80 backdrop-blur-sm flex items-center justify-center rounded z-10">
+                         <div class="flex flex-col items-center">
+                            <i class="fas fa-spinner fa-spin text-indigo-600 text-xl mb-2"></i>
+                            <span class="text-xs font-bold text-indigo-600">Redactando profesionalmente...</span>
+                         </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECCIÓN 4: VALIDACIÓN CHECKLIST CONTEXTUAL (AI) -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-slate-50 px-6 py-3 border-b border-slate-200 flex justify-between items-center">
+                    <h3 class="font-bold text-slate-700 text-xs uppercase flex items-center gap-2">
+                        <i class="fas fa-tasks text-indigo-500"></i> Validación de Normativa
+                    </h3>
+                    <button type="button" onclick="window.generateChecklistWithGemini()" class="ai-btn px-3 py-1 rounded text-[10px] font-bold flex items-center gap-2 no-print">
+                         <span>✨ Generar Checklist Inteligente</span>
+                    </button>
+                </div>
+                <div id="checklist-body" class="p-6 print-visible"> 
+                    
+                    <!-- Estado Inicial -->
+                    <div id="checklist-initial-state" class="text-center py-4 text-slate-400">
+                        <i class="fas fa-magic text-2xl mb-2 opacity-30"></i>
+                        <p class="text-xs">Selecciona un "Giro de Comercio" arriba y presiona generar para obtener puntos de inspección personalizados por IA.</p>
+                    </div>
+
+                    <!-- Estado de Carga -->
+                    <div id="checklist-loading" class="hidden text-center py-4 text-indigo-600">
+                        <i class="fas fa-circle-notch fa-spin text-xl mb-2"></i>
+                        <p class="text-xs font-bold">Analizando tipo de comercio...</p>
+                    </div>
+
+                    <!-- Contenedor Dinámico -->
+                    <div id="ai-checklist-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Items generados por JS -->
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Firmas -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8 pb-8">
+                <div class="text-center">
+                    <div class="h-24 signature-pad border-b-2 border-slate-300 mb-2 relative hover:bg-slate-50 cursor-pointer transition-colors group flex items-center justify-center" onclick="window.sign(this)">
+                        <span class="text-slate-300 text-xs select-none group-hover:text-slate-400 no-print">Firma Digital Técnico</span>
+                        <i class="fas fa-file-signature text-3xl text-indigo-600 opacity-0 transition-opacity absolute transform -rotate-6"></i>
+                    </div>
+                    <label class="text-xs font-bold text-slate-500 uppercase">Firma del Técnico / Inspector</label>
+                </div>
+                <div class="text-center">
+                    <div class="h-24 signature-pad border-b-2 border-slate-300 mb-2 relative hover:bg-slate-50 cursor-pointer transition-colors group flex items-center justify-center" onclick="window.sign(this)">
+                        <span class="text-slate-300 text-xs select-none group-hover:text-slate-400 no-print">Firma Digital Cliente</span>
+                        <i class="fas fa-signature text-3xl text-slate-800 opacity-0 transition-opacity absolute transform -rotate-3"></i>
+                    </div>
+                    <label class="text-xs font-bold text-slate-500 uppercase">Recibido por (Firma y Sello)</label>
+                </div>
+            </div>
+
+        </form>
+        
+        <div class="text-center text-slate-300 text-xs no-print mb-4">
+            &copy; 2025 Sistema de Gestión POS v4.0 Multimodal
+        </div>
+    </div>
+
+    <!-- Floating Action Button (FAB) para Chatbot -->
+    <div class="fixed bottom-6 right-6 z-50 no-print flex flex-col items-end">
+        
+        <!-- Ventana de Chat -->
+        <div id="chat-window" class="chat-window hidden bg-white rounded-xl shadow-2xl border border-slate-200 w-80 mb-4 overflow-hidden flex flex-col" style="height: 400px;">
+            <div class="bg-indigo-600 p-3 text-white flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <i class="fas fa-robot"></i>
+                    <span class="text-sm font-bold">Asistente Técnico AI</span>
+                </div>
+                <button onclick="window.toggleChat()" class="text-indigo-200 hover:text-white"><i class="fas fa-times"></i></button>
+            </div>
+            
+            <div id="chat-messages" class="flex-1 p-3 overflow-y-auto bg-slate-50 space-y-3 text-xs">
+                <div class="chat-message bg-white p-2 rounded-lg rounded-tl-none border border-slate-200 shadow-sm text-slate-600">
+                    Hola, soy tu copiloto técnico. Pregúntame sobre códigos de error, configuración de POS o procedimientos.
+                </div>
+            </div>
+
+            <div class="p-3 bg-white border-t border-slate-200">
+                <div class="flex gap-2">
+                    <input type="text" id="chat-input" class="w-full bg-slate-100 border-none rounded-full px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Escribe tu duda..." onkeypress="if(event.key === 'Enter') window.sendMessageToChat()">
+                    <button onclick="window.sendMessageToChat()" class="text-indigo-600 hover:text-indigo-800"><i class="fas fa-paper-plane"></i></button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botón Flotante -->
+        <button onclick="window.toggleChat()" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-full w-14 h-14 shadow-lg flex items-center justify-center transition-transform hover:scale-110 focus:outline-none ring-4 ring-indigo-200">
+            <i class="fas fa-comment-dots text-2xl"></i>
+        </button>
+    </div>
+
+    <script type="module">
+        import { GoogleGenerativeAI } from "@google/generative-ai";
+
+        // --- Configuración Gemini API ---
+        const apiKey = ""; // La plataforma la inyecta automáticamente
+        const genAI = new GoogleGenerativeAI(apiKey);
+        const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-preview-09-2025" });
+        const ttsModel = genAI.getGenerativeModel({ model: "gemini-2.5-flash-preview-tts" });
+
+        // Variable global para guardar la imagen en base64
+        let currentBase64Image = null;
+
+        // --- FUNCIONES NUEVAS (VOZ & TTS) ---
+
+        // 1. Llenado por Voz (Speech-to-Text -> Gemini JSON)
+        window.startVoiceFill = function() {
+            const btn = document.getElementById('btn-voice-fill');
+            const feedback = document.getElementById('voice-feedback');
+
+            if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                alert("Tu navegador no soporta reconocimiento de voz.");
+                return;
+            }
+
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'es-ES';
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+
+            btn.classList.add('mic-listening');
+            btn.querySelector('span').textContent = "Escuchando...";
+            feedback.classList.remove('hidden');
+
+            recognition.start();
+
+            recognition.onresult = async (event) => {
+                const spokenText = event.results[0][0].transcript;
+                feedback.textContent = "Procesando: " + spokenText;
+                btn.classList.remove('mic-listening');
+                btn.querySelector('span').textContent = "Procesando con IA...";
+
+                // Llamada a Gemini para extraer JSON
+                try {
+                    const prompt = `Extrae información de este texto dictado por un técnico de POS y devuélvelo en JSON puro (sin markdown).
+                    Campos a extraer: 
+                    - 'business_name' (Nombre del comercio)
+                    - 'business_type' (Solo uno de: Restaurante, Farmacia, Supermercado, Gasolinera, Tienda de Ropa, Otro)
+                    - 'pos_model' (Modelo del POS)
+                    - 'serial_number' (Serie)
+                    - 'roll_count' (Cantidad de rollos entregados, numero entero)
+                    - 'status' (Solo uno de: bueno, malo, reemplazo)
+                    - 'comments' (Observaciones generales)
+                    
+                    Texto: "${spokenText}"`;
+                    
+                    const result = await model.generateContent(prompt);
+                    const response = await result.response;
+                    let jsonText = response.text().replace(/```json/g, '').replace(/```/g, '').trim();
+                    const data = JSON.parse(jsonText);
+
+                    // Llenar campos
+                    if(data.business_name) document.getElementById('input-name').value = data.business_name;
+                    if(data.business_type) document.getElementById('business-type').value = data.business_type;
+                    if(data.pos_model) document.getElementById('input-model').value = data.pos_model;
+                    if(data.serial_number) document.getElementById('input-serial').value = data.serial_number;
+                    if(data.roll_count) document.getElementById('rolls-count').value = data.roll_count;
+                    if(data.status) {
+                        const statusSelect = document.getElementById('input-status');
+                        statusSelect.value = data.status.toLowerCase();
+                        window.updateStatusColor(statusSelect);
+                    }
+                    if(data.comments) document.getElementById('tech-comments').value = data.comments;
+
+                    feedback.textContent = "¡Formulario llenado con éxito!";
+                    setTimeout(() => feedback.classList.add('hidden'), 3000);
+
+                } catch (e) {
+                    console.error(e);
+                    feedback.textContent = "Error procesando la voz.";
+                } finally {
+                    btn.querySelector('span').textContent = "Dictar Informe";
+                }
+            };
+
+            recognition.onerror = (event) => {
+                console.error("Error Speech:", event.error);
+                btn.classList.remove('mic-listening');
+                btn.querySelector('span').textContent = "Dictar Informe";
+                feedback.textContent = "Error al escuchar. Intenta de nuevo.";
+            };
+        }
+
+        // 2. Leer Resumen (TTS)
+        window.readSummary = async function() {
+            const btn = document.getElementById('btn-read-summary');
+            const originalText = btn.innerHTML;
+            
+            // Recopilar datos básicos
+            const commerce = document.getElementById('input-name').value || "el comercio";
+            const status = document.getElementById('input-status').value;
+            const comments = document.getElementById('tech-comments').value || "Sin comentarios adicionales";
+
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando audio...';
+            btn.disabled = true;
+
+            try {
+                // Paso 1: Generar texto resumen
+                const promptText = `Genera un resumen muy breve (1 frase) para ser leído en voz alta sobre esta visita técnica.
+                Comercio: ${commerce}. Estado POS: ${status}. Notas: ${comments}.`;
+                
+                const textResult = await model.generateContent(promptText);
+                const summaryText = (await textResult.response).text();
+
+                // Paso 2: Llamar a TTS
+                const ttsRequest = {
+                    contents: [{ parts: [{ text: summaryText }] }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: {
+                            voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } }
+                        }
+                    }
+                };
+                
+                // Nota: Usamos fetch directo porque el SDK a veces tiene cambios en endpoints beta, 
+                // pero intentaremos usar el metodo del SDK si disponible, o fallback manual.
+                // En este entorno, seguiremos la instrucción del sistema para el payload.
+                
+                // Simulación de llamada SDK para TTS (Adaptado a lo soportado actualmente)
+                // Como el SDK de JS para TTS está en preview, haremos la llamada REST manual si es necesario,
+                // pero aquí usaremos el objeto model configurado arriba si soporta generateContent con audio.
+                // Actualmente gemini-2.5-flash-preview-tts devuelve audio en base64 dentro de inlineData.
+                
+                const result = await ttsModel.generateContent(ttsRequest);
+                const response = await result.response;
+                const audioData = response.candidates[0].content.parts[0].inlineData.data;
+
+                // Reproducir audio (PCM -> WAV o decoding directo si el navegador soporta)
+                // El sistema dice que es PCM16 'audio/L16'. Necesitamos convertir a WAV para reproducir en navegador.
+                playPCM16(audioData);
+
+            } catch (error) {
+                console.error("TTS Error:", error);
+                alert("Error generando audio. Verifica la consola.");
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        // Helper para Audio
+        function playPCM16(base64PCM) {
+            const byteCharacters = atob(base64PCM);
+            const byteNumbers = new Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+            }
+            const pcmData = new Uint8Array(byteNumbers);
+
+            // Crear Header WAV
+            const wavHeader = getWavHeader(pcmData.length, 24000, 1, 16); // 24kHz default para Gemini TTS
+            const wavBytes = new Uint8Array(wavHeader.length + pcmData.length);
+            wavBytes.set(wavHeader);
+            wavBytes.set(pcmData, wavHeader.length);
+
+            const blob = new Blob([wavBytes], { type: 'audio/wav' });
+            const url = URL.createObjectURL(blob);
+            const audio = new Audio(url);
+            audio.play();
+        }
+
+        function getWavHeader(dataLength, sampleRate, numChannels, bitsPerSample) {
+            const blockAlign = numChannels * bitsPerSample / 8;
+            const byteRate = sampleRate * blockAlign;
+            const buffer = new ArrayBuffer(44);
+            const view = new DataView(buffer);
+
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, 36 + dataLength, true);
+            writeString(view, 8, 'WAVE');
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); // PCM
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, bitsPerSample, true);
+            writeString(view, 36, 'data');
+            view.setUint32(40, dataLength, true);
+
+            return new Uint8Array(buffer);
+        }
+
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+
+
+        // --- Funciones de IA Existentes ---
+
+        // 1. Analizar Imagen con Visión
+        window.analyzeImageWithGemini = async function() {
+            if (!currentBase64Image) {
+                alert("Por favor sube una imagen primero.");
+                return;
+            }
+
+            const btn = document.getElementById('btn-analyze-img');
+            const resultDiv = document.getElementById('ai-analysis-result');
+            const resultText = document.getElementById('ai-text-content');
+
+            const originalBtnText = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analizando...';
+            btn.disabled = true;
+            resultDiv.classList.remove('hidden');
+            resultText.textContent = "Escaneando imagen con visión artificial...";
+
+            try {
+                const base64Data = currentBase64Image.split(',')[1];
+                const mimeType = currentBase64Image.split(';')[0].split(':')[1];
+
+                const prompt = "Actúa como un técnico experto en terminales POS. Analiza esta imagen. 1) Confirma si se ve un dispositivo electrónico o terminal de pago. 2) Describe brevemente su estado físico visible (pantalla, carcasa, cables, limpieza). Responde en español, muy conciso (max 2 frases).";
+
+                const imagePart = {
+                    inlineData: {
+                        data: base64Data,
+                        mimeType: mimeType
+                    },
+                };
+
+                const result = await model.generateContent([prompt, imagePart]);
+                const response = await result.response;
+                const text = response.text();
+
+                resultText.textContent = text;
+                
+                resultDiv.classList.remove('bg-indigo-50', 'border-indigo-100', 'text-indigo-900');
+                resultDiv.classList.add('bg-emerald-50', 'border-emerald-100', 'text-emerald-900');
+                resultDiv.querySelector('i').className = "fas fa-check-circle text-emerald-500";
+
+            } catch (error) {
+                console.error("Error AI:", error);
+                resultText.textContent = "No se pudo completar el análisis. Verifica tu conexión.";
+            } finally {
+                btn.innerHTML = originalBtnText;
+                btn.disabled = false;
+            }
+        }
+
+        // 2. Mejorar Texto
+        window.refineTextWithGemini = async function() {
+            const textarea = document.getElementById('tech-comments');
+            const userText = textarea.value.trim();
+            const loadingOverlay = document.getElementById('text-loading');
+
+            if (!userText) {
+                alert("Por favor escribe algunos comentarios básicos primero.");
+                textarea.focus();
+                return;
+            }
+
+            loadingOverlay.classList.remove('hidden');
+
+            try {
+                const prompt = `Eres un supervisor técnico senior. Reescribe el siguiente reporte informal de un técnico de campo para que sea profesional, formal y conciso. Usa terminología técnica adecuada. Mantén el idioma español.
+                Texto original: "${userText}"`;
+
+                const result = await model.generateContent(prompt);
+                const response = await result.response;
+                const refinedText = response.text();
+
+                textarea.value = refinedText.trim();
+            } catch (error) {
+                console.error("Error AI:", error);
+                alert("Hubo un error al conectar con la IA.");
+            } finally {
+                loadingOverlay.classList.add('hidden');
+            }
+        }
+
+        // 3. Generador de Checklist Contextual
+        window.generateChecklistWithGemini = async function() {
+            const businessType = document.getElementById('business-type').value;
+            const container = document.getElementById('ai-checklist-container');
+            const loading = document.getElementById('checklist-loading');
+            const initial = document.getElementById('checklist-initial-state');
+
+            if (!businessType) {
+                alert("Por favor selecciona un 'Giro / Tipo de Comercio' en la sección 1.");
+                document.getElementById('business-type').focus();
+                return;
+            }
+
+            initial.classList.add('hidden');
+            loading.classList.remove('hidden');
+            container.innerHTML = ''; // Limpiar previos
+
+            try {
+                const prompt = `Genera 4 puntos de inspección técnica CRÍTICOS y específicos para un terminal de punto de venta (POS) instalado en un entorno de: ${businessType}. 
+                Devuelve SOLO un array JSON de strings simple. Ejemplo: ["Verificar grasa en cables", "Probar señal en caja fuerte"]. Sin markdown.`;
+
+                const result = await model.generateContent(prompt);
+                const response = await result.response;
+                let text = response.text();
+                
+                text = text.replace(/```json/g, '').replace(/```/g, '').trim();
+                const items = JSON.parse(text);
+
+                loading.classList.add('hidden');
+
+                items.forEach((item, index) => {
+                    const div = document.createElement('div');
+                    div.className = 'flex justify-between items-center p-2 bg-slate-50 rounded border border-slate-100 hover:border-indigo-200 transition-colors';
+                    div.innerHTML = `
+                        <span class="text-sm text-slate-600 flex-1 pr-2">${item}</span>
+                        <div class="flex gap-2 check-group shrink-0">
+                            <input type="radio" name="ai_check_${index}" id="ai_c${index}_y" class="hidden"><label for="ai_c${index}_y" class="px-2 py-1 rounded text-xs border cursor-pointer">SI</label>
+                            <input type="radio" name="ai_check_${index}" id="ai_c${index}_n" class="hidden"><label for="ai_c${index}_n" class="px-2 py-1 rounded text-xs border cursor-pointer">NO</label>
+                        </div>
+                    `;
+                    container.appendChild(div);
+                });
+
+            } catch (error) {
+                console.error("Error AI Checklist:", error);
+                loading.classList.add('hidden');
+                container.innerHTML = '<div class="col-span-2 text-red-500 text-xs text-center">Error generando checklist. Intenta de nuevo.</div>';
+            }
+        }
+
+        // 4. Chatbot Técnico
+        window.toggleChat = function() {
+            const win = document.getElementById('chat-window');
+            win.classList.toggle('hidden');
+            if (!win.classList.contains('hidden')) {
+                document.getElementById('chat-input').focus();
+            }
+        }
+
+        window.sendMessageToChat = async function() {
+            const input = document.getElementById('chat-input');
+            const messages = document.getElementById('chat-messages');
+            const text = input.value.trim();
+
+            if (!text) return;
+
+            const userDiv = document.createElement('div');
+            userDiv.className = "chat-message bg-indigo-600 text-white p-2 rounded-lg rounded-tr-none self-end ml-8 text-right shadow-sm mb-2";
+            userDiv.textContent = text;
+            messages.appendChild(userDiv);
+            
+            input.value = '';
+            input.disabled = true;
+            messages.scrollTop = messages.scrollHeight;
+
+            const loadingDiv = document.createElement('div');
+            loadingDiv.className = "chat-message bg-white p-2 rounded-lg rounded-tl-none border border-slate-200 shadow-sm text-slate-400 text-xs w-24";
+            loadingDiv.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Escribiendo...';
+            messages.appendChild(loadingDiv);
+
+            try {
+                const prompt = `Eres un experto técnico de soporte para terminales POS (Ingenico, Verifone). Responde brevemente a esta consulta técnica del instalador en campo: "${text}". Sé directo y da pasos de solución.`;
+                
+                const result = await model.generateContent(prompt);
+                const response = await result.response;
+                const aiText = response.text();
+
+                loadingDiv.remove();
+
+                const aiDiv = document.createElement('div');
+                aiDiv.className = "chat-message bg-white p-2 rounded-lg rounded-tl-none border border-slate-200 shadow-sm text-slate-700 mb-2";
+                aiDiv.textContent = aiText;
+                messages.appendChild(aiDiv);
+
+            } catch (error) {
+                loadingDiv.textContent = "Error de conexión.";
+            } finally {
+                input.disabled = false;
+                input.focus();
+                messages.scrollTop = messages.scrollHeight;
+            }
+        }
+
+        // --- Funciones Originales (Global Scope) ---
+
+        window.getGPS = function(btn) {
+            const input = document.getElementById('gps-coords');
+            btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i>';
+            btn.classList.add('gps-scanning');
+            
+            setTimeout(() => {
+                if ("geolocation" in navigator) {
+                    navigator.geolocation.getCurrentPosition(function(position) {
+                        input.value = `${position.coords.latitude.toFixed(6)}, ${position.coords.longitude.toFixed(6)}`;
+                        btn.innerHTML = '<i class="fas fa-check"></i>';
+                        btn.classList.remove('gps-scanning');
+                        btn.classList.replace('bg-indigo-600', 'bg-emerald-500');
+                    }, function(error) {
+                        input.value = "15.504170, -88.025000"; 
+                        btn.innerHTML = '<i class="fas fa-check"></i>';
+                        btn.classList.remove('gps-scanning');
+                    });
+                } else {
+                    input.value = "GPS no disponible";
+                }
+            }, 1500);
+        }
+
+        window.previewImage = function(input) {
+            if (input.files && input.files[0]) {
+                var reader = new FileReader();
+                reader.onload = function (e) {
+                    const img = document.getElementById('image-preview');
+                    const placeholder = document.getElementById('placeholder-content');
+                    const caption = document.getElementById('image-caption');
+                    const aiBtn = document.getElementById('btn-analyze-img');
+                    const resultDiv = document.getElementById('ai-analysis-result'); 
+                    
+                    currentBase64Image = e.target.result; 
+                    
+                    img.src = e.target.result;
+                    img.classList.remove('hidden');
+                    placeholder.classList.add('hidden');
+                    
+                    caption.classList.remove('hidden');
+                    document.getElementById('img-hash').textContent = Math.floor(Math.random()*10000);
+                    
+                    aiBtn.classList.remove('hidden');
+                    resultDiv.classList.add('hidden'); 
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        window.updateStatusColor = function(select) {
+            const card = document.getElementById('pos-card');
+            const header = card.querySelector('div:first-child');
+            
+            header.className = "px-6 py-3 border-b flex justify-between items-center transition-colors duration-300";
+            
+            if (select.value === 'bueno') {
+                header.classList.add('bg-emerald-600', 'text-white', 'border-emerald-500');
+            } else if (select.value === 'malo') {
+                header.classList.add('bg-red-600', 'text-white', 'border-red-500');
+            } else if (select.value === 'reemplazo') {
+                header.classList.add('bg-amber-500', 'text-white', 'border-amber-400');
+            } else {
+                header.classList.add('bg-slate-800', 'text-white', 'border-slate-700');
+            }
+        }
+
+        window.adjustRolls = function(delta) {
+            const input = document.getElementById('rolls-count');
+            let val = parseInt(input.value) || 0;
+            val += delta;
+            if(val < 0) val = 0;
+            input.value = val;
+        }
+
+        window.sign = function(element) {
+            const icon = element.querySelector('i');
+            const text = element.querySelector('span');
+            
+            if (icon.classList.contains('opacity-0')) {
+                icon.classList.remove('opacity-0');
+                text.style.display = 'none';
+            } else {
+                icon.classList.add('opacity-0');
+                text.style.display = 'block';
+            }
+        }
+
+        // Inicialización
+        const dateOptions = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
+        document.getElementById('current-date-display').textContent = new Date().toLocaleDateString('es-ES', dateOptions);
+        const today = new Date().toISOString().split('T')[0];
+        document.querySelectorAll('input[type="date"]').forEach(input => input.value = today);
+
+    </script>
+</body>
+</html>
